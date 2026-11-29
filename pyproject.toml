@@ -13,7 +13,6 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
 ]
 dependencies = [
-  "aiosqlite>=0.22.1",
   "fastapi[standard]>=0.128.0",
   "argon2-cffi==25.1.0",
   "pyasn1>=0.6.1",
@@ -24,6 +23,10 @@ dependencies = [
   "Quart>=0.20.0",
   "babel>=2.18.0",
   "httpx2>=2.3.0",
+]
+[project.optional-dependencies]
+test = [
+  "aiosqlite>=0.22.1",
 ]
 [project.urls]
 "Homepage" = "https://github.com/iitpvisionlab/senyai_auth"
