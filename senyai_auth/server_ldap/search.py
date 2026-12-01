@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import AsyncGenerator
+from typing import AsyncGenerator, TypedDict, cast
 from pyasn1.type import univ, tag, namedtype, namedval, constraint
 from httpx2 import AsyncClient, ConnectError
 from .ldap_types import LDAPString
@@ -7,9 +7,27 @@ from .ldap import parse_dn, DN
 from .logger import create_logger
 from .ldap_types import LDAPMessage
 from .. import server_ldap
+from urllib.parse import quote
 
 logger = create_logger(__name__)
 maxInt = univ.Integer(2147483647)
+
+
+class SudoGroup(TypedDict):
+    cn: str
+    gidNumber: int
+    memberUids: list[str]
+    record: dict[str, str | list[str]]
+
+
+class SudoUser(TypedDict):
+    uid: str
+    uidNumber: int
+    gidNumber: int
+    cn: str
+    homeDirectory: str
+    loginShell: str
+    sshKeys: list[str]
 
 
 class AttributeValueAssertion(univ.Sequence):
@@ -156,6 +174,9 @@ def _filter_build(self):
         return {"op": "!", "rhs": self[op].build()}
     if op == "substrings":
         return {"op": "substrings", "rhs": self[op].build()}
+    if op == "present":
+        return {"op": "has", "attr": self[op].asOctets().decode()}
+
     raise NotImplementedError(op)
 
 
@@ -321,6 +342,7 @@ class SearchRequest(univ.Sequence):
 
     @staticmethod
     def _error(diag: str) -> LDAPMessage:
+        logger.warning(diag)
         return _create_search_result_done(result_code=1, diag=diag)
 
     async def process(
@@ -362,8 +384,16 @@ class SearchRequest(univ.Sequence):
                     {
                         "op": "or",
                         "operands": [
-                            {"lhs": "uid", "op": "=", "rhs": username},
-                            {"lhs": "mail", "op": "=", "rhs": username_mail},
+                            {
+                                "lhs": "uid",
+                                "op": "=",
+                                "rhs": str() as username,
+                            },
+                            {
+                                "lhs": "mail",
+                                "op": "=",
+                                "rhs": str() as username_mail,
+                            },
                         ],
                     },
                 ],
@@ -387,7 +417,7 @@ class SearchRequest(univ.Sequence):
             }:
                 async for lm in self._list_all_users(api_client):
                     yield lm
-            case {"op": "=", "lhs": "memberOf", "rhs": rhs_dn_str}:
+            case {"op": "=", "lhs": "memberOf", "rhs": str() as rhs_dn_str}:
                 rhs_dn = parse_dn(rhs_dn_str.encode())
                 assert rhs_dn.common_name == b"admin", rhs_dn.common_name
                 assert rhs_dn.organization_units == (b"groups",)
@@ -396,9 +426,66 @@ class SearchRequest(univ.Sequence):
                     api_client, dn.user_name.decode(), only_admin=True
                 ):
                     yield lm
+            case {
+                "op": "and",
+                "operands": [
+                    {"op": "=", "lhs": "objectClass", "rhs": "sudoRole"},
+                    {
+                        "op": "or",
+                        "operands": operands,
+                    },
+                ],
+            }:
+                for operand in operands:
+                    if operand["op"] == "=" and operand["lhs"] == "sudoHost":
+                        host = operand["rhs"]
+                        assert isinstance(host, str)
+                        if (
+                            ":" not in host
+                            and "." not in host
+                            and host != "ALL"
+                        ):
+                            async for lm in self._find_sudo_roles(
+                                api_client, host
+                            ):
+                                yield lm
+                            break
+            case {
+                "op": "and",
+                "operands": [
+                    {
+                        "op": "=",
+                        "lhs": "uid" | "uidNumber",
+                        "rhs": str() as username,
+                    },
+                    {"op": "=", "lhs": "objectclass", "rhs": "posixAccount"},
+                    *_,
+                ],
+            }:
+                async for lm in self._find_posix_account(api_client, username):
+                    yield lm
+            case {
+                "op": "and",
+                "operands": [
+                    {"op": "=", "lhs": "memberuid", "rhs": str() as username},
+                    {"op": "=", "lhs": "objectClass", "rhs": "posixGroup"},
+                    *_,
+                ],
+            }:
+                async for lm in self._find_posix_groups(api_client, username):
+                    yield lm
+            case {
+                "op": "and",
+                "operands": [
+                    {"op": "=", "lhs": "gidNumber", "rhs": str() as gid},
+                    {"op": "=", "lhs": "objectClass", "rhs": "posixGroup"},
+                    *_,
+                ],
+            }:
+                async for lm in self._find_posix_group(gid):
+                    yield lm
             case unknown_query:
                 msg = f"query {unknown_query} not implemented"
-                logger.warning(msg)
                 yield self._error(msg)
 
     async def _list_all_users(self, api_client: AsyncClient):
@@ -426,7 +513,7 @@ class SearchRequest(univ.Sequence):
         api_client: AsyncClient,
         username_or_email: str,
         only_admin: bool = False,
-    ):
+    ) -> AsyncGenerator[LDAPMessage, None]:
         res = await api_client.get(
             f"/ldap/find_user/git",
             params={"username_or_email": username_or_email},
@@ -452,6 +539,126 @@ class SearchRequest(univ.Sequence):
             )
             return
         yield _create_search_result_done()  # success
+
+    async def _find_sudo_roles(
+        self, api_client: AsyncClient, host: str
+    ) -> AsyncGenerator[LDAPMessage, None]:
+        host = quote(host, safe="").replace(".", "%2E")
+        url = f"/ldap/sudo_roles/{quote(host)}"
+        res = await api_client.get(url)
+        logger.info(f"GET {url}: {res.status_code}")
+        if res.status_code == 200:
+            sudo_roles = cast(list[SudoGroup], res.json())
+            assert res.status_code == 200, (res.status_code, sudo_roles)
+            for group in sudo_roles:
+                record = {
+                    key.encode(): (
+                        value.encode()
+                        if isinstance(value, str)
+                        else [item.encode() for item in value]
+                    )
+                    for key, value in group["record"].items()
+                }
+
+                yield _create_search_result_entry(
+                    dn=f"uid={group["cn"]},{server_ldap.DOMAIN.dc}",
+                    attributes={
+                        b"objectClass": [b"posixGroup", b"sudoRole"],
+                        b"cn": group["cn"].encode(),
+                        b"gidNumber": b"%d" % group["gidNumber"],
+                        b"memberUid": [
+                            uid.encode() for uid in group["memberUids"]
+                        ],
+                        b"memberUid": [
+                            f"uid={uid},ou=Users,{server_ldap.DOMAIN.dc}".encode()
+                            for uid in group["memberUids"]
+                        ],
+                        **record,
+                    },
+                )
+        elif res.status_code != 404:
+            yield _create_search_result_done(
+                result_code=1, diag=f"api status {res.status_code}"
+            )
+            return
+        yield _create_search_result_done()  # success
+
+    async def _find_posix_account(
+        self, api_client: AsyncClient, username: str
+    ) -> AsyncGenerator[LDAPMessage, None]:
+        username = quote(username, safe="").replace(".", "%2E")
+        url = f"/ldap/sudo_posix_account/{quote(username)}"
+        res = await api_client.get(url)
+        logger.info(f"GET {url}: {res.status_code}")
+        if res.status_code == 200:
+            sudo_account = cast(SudoUser, res.json())
+            assert res.status_code == 200, (res.status_code, sudo_account)
+            uid = sudo_account["uid"]
+            sshPublicKey = [pk.encode() for pk in sudo_account["sshKeys"]]
+            yield _create_search_result_entry(
+                dn=f"uid={uid},{server_ldap.DOMAIN.dc}",
+                attributes={
+                    b"objectClass": [b"top", b"posixAccount"],
+                    b"uid": uid.encode(),
+                    b"uidNumber": b"%d" % sudo_account["uidNumber"],
+                    b"gidNumber": b"%d" % sudo_account["gidNumber"],
+                    b"cn": sudo_account["cn"].encode(),
+                    b"homeDirectory": sudo_account["homeDirectory"].encode(),
+                    b"loginShell": sudo_account["loginShell"].encode(),
+                    b"sshPublicKey": sshPublicKey,
+                },
+            )
+        elif res.status_code != 404:
+            yield _create_search_result_done(
+                result_code=1, diag=f"api status {res.status_code}"
+            )
+            return
+        yield _create_search_result_done()  # success
+
+    async def _find_posix_groups(
+        self, api_client: AsyncClient, username: str
+    ) -> AsyncGenerator[LDAPMessage, None]:
+        username = quote(username, safe="").replace(".", "%2E")
+        url = f"/ldap/sudo_posix_groups/{quote(username)}"
+        res = await api_client.get(url)
+        logger.info(f"GET {url}: {res.status_code}")
+        if res.status_code == 200:
+            posix_groups = cast(list[SudoGroup], res.json())
+            assert res.status_code == 200, (res.status_code, posix_groups)
+            for group in posix_groups:
+                cn = group["cn"]
+                yield _create_search_result_entry(
+                    dn=f"uid={cn},{server_ldap.DOMAIN.dc}",
+                    attributes={
+                        b"objectClass": [b"posixGroup", b"sudoRole"],
+                        b"cn": cn.encode(),
+                        b"gidNumber": b"%d" % group["gidNumber"],
+                        b"memberUid": [
+                            uid.encode() for uid in group["memberUids"]
+                        ],
+                        b"memberUid": [
+                            f"uid={uid},ou=Users,{server_ldap.DOMAIN.dc}".encode()
+                            for uid in group["memberUids"]
+                        ],
+                    },
+                )
+        elif res.status_code != 404:
+            yield _create_search_result_done(
+                result_code=1, diag=f"api status {res.status_code}"
+            )
+            return
+        yield _create_search_result_done()  # success
+
+    async def _find_posix_group(
+        self, gid: str
+    ) -> AsyncGenerator[LDAPMessage, None]:
+        assert gid.isnumeric()
+        gid_num = int(gid)
+        if gid_num >= 40000:
+            yield _create_search_result_done()  # no group exists - good!
+        yield _create_search_result_done(
+            result_code=1, diag=f"do not request gid `{gid_num}`"
+        )
 
     async def _search_projects(
         self, api_client: AsyncClient

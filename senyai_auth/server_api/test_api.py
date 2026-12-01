@@ -221,7 +221,7 @@ class WorkflowTest(IsolatedAsyncioTestCase):
 
     async def test_04_add_role(self):
         assert isinstance(authorization_str, str), authorization_str
-        role = {
+        role: dict[str, str | int] = {
             "name": "test_role",
             "project_id": 2,
             "permissions_api": "user",
@@ -620,6 +620,7 @@ class WorkflowTest(IsolatedAsyncioTestCase):
                 "email": "ted@example.com",
                 "permissions": ["admin"],
                 "username": "invited_user",
+                "ssh_keys": [],
             },
         )
 
@@ -656,6 +657,7 @@ class WorkflowTest(IsolatedAsyncioTestCase):
                     "email": "ted@example.com",
                     "permissions": ["admin"],
                     "username": "invited_user",
+                    "ssh_keys": [],
                 }
             ],
         )
