@@ -315,6 +315,7 @@ class SearchTest(CompareTest):
                     "username": "user1",
                     "email": "u@ser.1",
                     "display_name": "User 1",
+                    "ssh_keys": ["ssh-key aabb name"],
                 },
             )
         )
@@ -327,6 +328,7 @@ class SearchTest(CompareTest):
                 b"objectClass": [b"account", b"inetOrgPerson"],
                 b"uid": b"user1",
                 b"cn": b"User 1",
+                b"SshPublicKey": [b"ssh-key aabb name"],
             },
         )
         self._compare(
@@ -361,8 +363,39 @@ class SearchTest(CompareTest):
             "70040d7375646f4e6f744265666f7265040c7375646f4e6f7441667465720409"
             "7375646f4f72646572040f6d6f6469667954696d657374616d70"
         )
-        answers = await _send_side_effect([request_bytes, b""])
-        self.assertIn(b" not implemented", answers[0])
+        transport = MockTransport(
+            lambda _request: Response(
+                200,
+                json=[
+                    {
+                        "cn": "myuser",
+                        "record": {},
+                        "gidNumber": 42,
+                        "memberUids": ["33"],
+                    }
+                ],
+            )
+        )
+        answers = await _send_side_effect(
+            [request_bytes, b""], transport=transport
+        )
+        ref_lm = _create_search_result_entry(
+            msgid=2,
+            dn=f"uid=myuser,dc=example,dc=com",
+            attributes={
+                b"objectClass": [b"posixGroup", b"sudoRole"],
+                b"cn": b"myuser",
+                b"gidNumber": b"42",
+                b"memberUid": [b"uid=33,ou=Users,dc=example,dc=com"],
+            },
+        )
+        self._compare(
+            answers,
+            [
+                ref_lm,
+                _create_search_result_done(msgid=2, result_code=0, diag=""),
+            ],
+        )
 
     async def test_abandon_request(self):
         request_bytes = bytes.fromhex("300602010250010130050201034200")
