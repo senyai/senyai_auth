@@ -299,6 +299,21 @@ class Invitation(Base):
     project: Mapped[Project] = relationship(foreign_keys=[project_id])
 
 
+class PublicKey(Base):
+    __tablename__ = "public_key"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey(User.id, ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(nullable=False)
+    fingerprint: Mapped[str] = mapped_column(nullable=False, unique=True)
+    content: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        server_default=func.now(), nullable=False
+    )
+
+
 def _create_auth_for_project_stmt():
     """
     Let's say user wants to add a `Role`. We must ensure he or she have
