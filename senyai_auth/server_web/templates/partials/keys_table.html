@@ -1,0 +1,29 @@
+<table class="table table-hover align-middle">
+    <thead>
+        <tr>
+            <th>{{ _("Name") }}</th>
+            <th class="col">{{ _("Fingerprint") }}</th>
+            <th class="col">{{ _("Created at") }}</th>
+            <th>
+                <button class="btn btn-table" hx-get="{{ url_for('public_key_form') }}"
+                    hx-trigger="click" hx-target="#modalContent" data-bs-toggle="modal" data-bs-target="#baseModal">
+                    <i class="bi bi-plus-circle-fill"></i>
+                </button>
+            </th>
+        </tr>
+    </thead>
+    <tbody>
+        {%- for pk in public_keys %}
+        <tr>
+            <td>{{ pk.name }}</td>
+            <td>{{ pk.fingerprint }}</td>
+            <td>{{ pk.created_at }}</td>
+            <td>
+                <button class="btn btn-table" hx-confirm="{{ _('Delete key') }} {{ pk.name|forceescape }}?" hx-delete="public_key/{{ pk.id }}">
+                    <i class="bi bi-trash3"></i>
+                </button>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>

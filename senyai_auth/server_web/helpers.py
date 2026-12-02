@@ -44,6 +44,10 @@ class HXTrigger:
         self.events["updateInvitesTab"] = {}
         return self
 
+    def add_update_keys_tab(self):
+        self.events["updateKeysTab"] = {}
+        return self
+
     def build(self):
         return self._build(self.events)
 
