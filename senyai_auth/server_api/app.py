@@ -22,6 +22,7 @@ class AppSettings(BaseModel, strict=True, frozen=True):
     access_token_expire_minutes: int = 60 * 24 * 31  # 1 month
     # arguments for `create_async_engine`, for example {"echo": True}
     engine: dict[str, bool | int] = {}
+    domain: str = "Domain unset"
 
     def create_engine(self, *, log: Callable[[str], None] | None = None):
         """
@@ -78,6 +79,7 @@ async def lifespan(app: FastAPI):
     app.state.access_token_expire_minutes = (
         settings.access_token_expire_minutes
     )
+    app.title = f"{app.title} ({settings.domain})"
 
     from .db import Base
 
