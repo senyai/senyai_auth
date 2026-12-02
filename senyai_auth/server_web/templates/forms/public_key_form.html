@@ -1,0 +1,25 @@
+{% extends "modal/modal_template.html" %}
+{% block title %}{{ _("Create SSH key") }}{% endblock title %}
+{% block form %}
+<script>
+function _update_ssh_key_name(content) {
+  const parts = content.value.trim().split(/\s+/);
+  if (parts.length == 3) {
+    content.form.name.value = parts[2];
+  }
+}
+</script>
+<form role="form" class="form-control" id="ssh-key-form" hx-post="{{ url_for('public_key_create') }}">
+    <div class="form-floating mb-3">
+        <input type="text" class="form-control" id="name" name="name" required>
+        <label for="name">{{ _("Key Name") }}:</label>
+    </div>
+    <div class="form-floating mb-3">
+        <textarea style="height: 10em" type="text" class="form-control" id="content" name="content" required autofocus hx-on:input="_update_ssh_key_name(this)"></textarea>
+        <label for="content">{{ _("Content") }}:</label>
+    </div>
+</form>
+{% endblock form %}
+{% block buttons %}
+<button type="submit" form="ssh-key-form" class="btn btn-success">{{ _("Create SSH key") }}</button>
+{% endblock buttons %}

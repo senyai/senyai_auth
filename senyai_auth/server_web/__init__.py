@@ -739,3 +739,64 @@ async def delete_current_user(user_id: int):
         return await make_response("", 204, {"HX-Redirect": url_for("logout")})
 
     return resp.content, resp.status_code, resp.headers
+
+
+#
+# Public Key
+#
+
+
+@app.get("/public_key_form")
+async def public_key_form():
+    return await render_template(
+        "forms/public_key_form.html", _=_get_underscore(request)
+    )
+
+
+@app.post("/public_key")
+async def public_key_create():
+    form = await request.form
+    resp = await app.client.post(
+        f"/public_key",
+        json=dict(form),
+        headers={"Authorization": request.cookies.get("Authorization", "")},
+    )
+
+    if resp.status_code == 201:
+        trigger = HXTrigger()
+        trigger.add_update_keys_tab()
+        trigger.add_close_modal_event()
+        trigger.add_success_event("Public key created!")
+        return "", resp.status_code, trigger.build()
+    return resp.content, resp.status_code, resp.headers
+
+
+@app.get("/public_key")
+async def public_key_listing():
+    resp = await app.client.get(
+        "/public_key",
+        headers={"Authorization": request.cookies.get("Authorization", "")},
+    )
+    if resp.status_code == 200:
+        public_keys = resp.json()
+        return await render_template(
+            "partials/keys_table.html",
+            public_keys=public_keys,
+            _=_get_underscore(request),
+        )
+
+    return resp.content, resp.status_code, resp.headers
+
+
+@app.delete("/public_key/<int:public_key_id>")
+async def public_key_delete(public_key_id: int):
+    resp = await app.client.delete(
+        f"/public_key/{public_key_id}",
+        headers={"Authorization": request.cookies.get("Authorization", "")},
+    )
+    if resp.status_code == 204:
+        trigger = HXTrigger()
+        trigger.add_update_keys_tab()
+        trigger.add_success_event("Public key deleted!")
+        return "", resp.status_code, trigger.build()
+    return resp.content, resp.status_code, resp.headers

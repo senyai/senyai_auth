@@ -165,6 +165,19 @@ msgstr "Управление ролями"
 msgid "Save"
 msgstr "Сохранить"
 
+#: templates/forms/public_key_form.html:2
+#: templates/forms/public_key_form.html:24
+msgid "Create SSH key"
+msgstr "Создать SSH ключ"
+
+#: templates/forms/public_key_form.html:15
+msgid "Key Name"
+msgstr "Имя ключа"
+
+#: templates/forms/public_key_form.html:19
+msgid "Content"
+msgstr "Содержимое"
+
 #: templates/forms/upsert_project_form.html:4
 msgid "Update Project info"
 msgstr "Обновить информацию о проекте"
@@ -175,7 +188,7 @@ msgid "Create Project"
 msgstr "Создать Проект"
 
 #: templates/forms/upsert_project_form.html:17
-#: templates/partials/members_table.html:4
+#: templates/partials/keys_table.html:4 templates/partials/members_table.html:4
 msgid "Name"
 msgstr "Имя"
 
@@ -330,6 +343,10 @@ msgstr "Профиль"
 msgid "Permissions"
 msgstr "Разрешения"
 
+#: templates/includes/user_layout.html:22
+msgid "SSH keys"
+msgstr "SSH ключи"
+
 #: templates/includes/user_layout.html:46
 msgid "Deleting your account can’t be undone. Make sure you want to continue."
 msgstr "Удаление учетной записи необратимо. Убедитесь, что вы хотите продолжить"
@@ -370,6 +387,18 @@ msgstr "Отображаемое имя"
 #: templates/partials/invites_table.html:29
 msgid "Delete invitation for"
 msgstr "Удалить приглашение для"
+
+#: templates/partials/keys_table.html:5
+msgid "Fingerprint"
+msgstr "Отпечаток"
+
+#: templates/partials/keys_table.html:6
+msgid "Created at"
+msgstr "Создан в"
+
+#: templates/partials/keys_table.html:22
+msgid "Delete key"
+msgstr "Удалить ключ"
 
 #: templates/partials/members_table.html:9
 msgid "Add user from other projects"
