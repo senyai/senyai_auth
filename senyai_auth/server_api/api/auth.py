@@ -122,9 +122,12 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     # we must fetch user on every request, because user information update
-    user = await session.scalar(
-        get_user_for_session_stmt, {"username": payload["sub"]}
-    )
+    try:
+        params = {"username": payload["sub"]}
+    except KeyError:
+        user = None
+    else:
+        user = await session.scalar(get_user_for_session_stmt, params)
     if user is None or user.disabled:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
