@@ -16,7 +16,7 @@ from senyai_auth import __version__
 class AppSettings(BaseModel, strict=True, frozen=True):
     db_url: str = "sqlite+aiosqlite:///./ldap_test.sqlite"
     # to get a string like this run:
-    # openssl rand -hex 32
+    # openssl rand -base64 48
     secret_key: str
     algorithm: Literal["HS256"] = "HS256"
     access_token_expire_minutes: int = 60 * 24 * 31  # 1 month
