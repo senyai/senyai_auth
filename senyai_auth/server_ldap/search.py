@@ -30,6 +30,14 @@ class SudoUser(TypedDict):
     sshKeys: list[str]
 
 
+class LDAPUser(TypedDict):
+    username: str
+    display_name: str
+    email: str
+    permissions: list[str]
+    ssh_keys: list[str]
+
+
 class AttributeValueAssertion(univ.Sequence):
     componentType = namedtype.NamedTypes(
         namedtype.NamedType("attributeDesc", LDAPString()),
@@ -491,7 +499,7 @@ class SearchRequest(univ.Sequence):
     async def _list_all_users(self, api_client: AsyncClient):
         res = await api_client.get(f"/ldap/users/git")
         assert res.status_code == 200, (res.status_code, res)
-        for user in res.json():
+        for user in cast(list[LDAPUser], res.json()):
             username = user["username"]
             yield _create_search_result_entry(
                 dn=f"uid={username},{server_ldap.DOMAIN.dc}",  # todo: escape
@@ -519,11 +527,10 @@ class SearchRequest(univ.Sequence):
             params={"username_or_email": username_or_email},
         )
         if res.status_code == 200:
-            user = res.json()
-            assert res.status_code == 200, (res.status_code, user)
-            assert "username" in user, user
+            user = cast(LDAPUser, res.json())
             username = user["username"]
             if not only_admin or "admin" in user["permissions"]:
+                sshPublicKey = [pk.encode() for pk in user["ssh_keys"]]
                 yield _create_search_result_entry(
                     dn=f"uid={username},{server_ldap.DOMAIN.dc}",  # todo: escape
                     attributes={
@@ -531,6 +538,7 @@ class SearchRequest(univ.Sequence):
                         b"objectClass": [b"account", b"inetOrgPerson"],
                         b"uid": username.encode(),
                         b"cn": [user["display_name"].encode()],
+                        b"SshPublicKey": sshPublicKey,
                     },
                 )
         else:
