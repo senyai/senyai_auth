@@ -45,6 +45,7 @@ class LDAPUser(BaseModel, strict=True, frozen=True):
     display_name: str
     email: str
     permissions: list[str]
+    ssh_keys: list[str] = []
 
 
 @router.get(
@@ -101,11 +102,19 @@ async def find_user(
     permissions_str = await session.scalar(
         permissions_stmt, {"user_id": user.id}
     )
+
+    ssh_keys = list(
+        await session.scalars(
+            select(PublicKey.content).where(PublicKey.user_id == user.id)
+        )
+    )
+
     return LDAPUser(
         username=user.username,
         display_name=user.display_name,
         email=user.email,
         permissions=_permissions_from_str(permissions_str),
+        ssh_keys=ssh_keys,
     )
 
 
