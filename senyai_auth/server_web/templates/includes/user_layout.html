@@ -17,7 +17,7 @@
         </li>
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="ssh-keys-tab" data-bs-toggle="tab" data-bs-target="#ssh-keys-tab-pane"
-                    hx-get="/public_key" hx-trigger="shown.bs.tab once, updateKeysTab from:body" hx-target="#ssh-keys-tab-pane"
+                    hx-get="{{ url_for('public_key_listing') }}" hx-trigger="shown.bs.tab once, updateKeysTab from:body" hx-target="#ssh-keys-tab-pane"
                     type="button" role="tab" aria-controls="ssh-keys-tab-pane" aria-selected="false">
                     <i class="bi bi-lock-fill mx-2"></i>{{ _("SSH keys") }}</button>
         </li>
