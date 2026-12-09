@@ -104,7 +104,6 @@ LDAPMessage.componentType = namedtype.NamedTypes(
 # --- Connection handler ---
 class LDAPProtocol:
     base_url: ClassVar[str]  # API path
-    usernames: ClassVar[set[str]]  # cache these username bind requests
 
     @classmethod
     async def handle_client(
@@ -177,6 +176,7 @@ async def _server_main(
     port: int,
     api_url: str,
     usernames: set[str],
+    passwords: dict[str, tuple[str, str]],
     certs: tuple[str, str] | None,
 ) -> None:
     if certs is not None:
@@ -189,6 +189,7 @@ async def _server_main(
 
     LDAPProtocol.base_url = api_url.rstrip("/")
     BindRequest.usernames = usernames
+    BindRequest.passwords = passwords
     server = await start_server(
         LDAPProtocol.handle_client, host, port, ssl=tls_context
     )
@@ -213,31 +214,51 @@ def main():
 
     with open(settings_path) as f:
         default_settings = json.load(f)
+    default = default_settings.pop
     parser = ArgumentParser()
     help = "default: %(default)s"
-    parser.set_defaults(
-        host=default_settings.pop("host", "127.0.0.1"),
-        port=default_settings.pop("port", 10389),
-        api_url=default_settings.pop("api_url", "http://127.0.0.1:8000"),
-        domain=default_settings.pop("domain", "example.com"),
-    )
-    parser.add_argument("--host", help=help)
-    parser.add_argument("--port", "-p", type=int, help=help)
-    parser.add_argument("--domain", "-d", help=help)
-    parser.add_argument("--api-url", "-a", help=help)
     parser.add_argument(
-        "--username",
+        "--host", help=help, default=default("host", "127.0.0.1")
+    )
+    parser.add_argument(
+        "--port", "-p", type=int, help=help, default=default("port", 10389)
+    )
+    parser.add_argument(
+        "--domain", "-d", help=help, default=default("domain", "example.com")
+    )
+    parser.add_argument(
+        "--api-url",
+        "-a",
+        help=help,
+        default=default("api_url", "http://127.0.0.1:8000"),
+    )
+    parser.add_argument(
+        "--usernames",
         "-u",
-        dest="usernames",
-        help=f"{help}, usernames to cache",
+        help=f"{help}, usernames to cache for faster auth",
         nargs="*",
-        default=[],
+        default=default("usernames", []),
     )
     parser.add_argument(
-        "--ssl", dest="certs", nargs=2, help="path to cert.pem and key.pem"
+        "--password",
+        nargs=3,
+        action="append",
+        metavar=("USERNAME", "LDAPPASSWORD", "APIPASSWORD"),
+        default=default("password", []),
+        help="Repeatable: --password <username> <ldappassword> <apipassword>",
+    )
+    parser.add_argument(
+        "--ssl",
+        dest="certs",
+        nargs=2,
+        help=f"{help}, path to cert.pem and key.pem",
+        default=default("ssl", None),
     )
     args = vars(parser.parse_args())
-    args["usernames"] = str(args["usernames"])
+    args["usernames"] = set(args["usernames"])
+    args["passwords"] = {
+        username: [p1, p2] for username, p1, p2 in args.pop("password")
+    }
 
     global DOMAIN
     DOMAIN = Domain.make(args.pop("domain"))

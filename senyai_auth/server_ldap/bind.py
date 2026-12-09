@@ -70,7 +70,8 @@ class BindRequest(univ.Sequence):
         namedtype.NamedType("name", univ.OctetString()),
         namedtype.NamedType("authentication", AuthenticationChoice()),
     )
-    usernames: ClassVar[set[str]]
+    usernames: ClassVar[set[str]]  # cache these usernames
+    passwords: ClassVar[dict[str, tuple[str, str]]]  # password replacements
 
     async def process(
         self, api_client: AsyncClient
@@ -88,7 +89,7 @@ class BindRequest(univ.Sequence):
                 .getComponentByName("simple")
                 .asOctets()
             ),
-        )
+        ).decode()
         if dn.domain_components != server_ldap.DOMAIN.components:
             yield _create_bind_response(
                 result=49,
@@ -105,10 +106,13 @@ class BindRequest(univ.Sequence):
             )
             logger.info("client error: no uid")
             return
-        username, password = cache_key = (
-            dn.user_name.decode(),
-            password.decode(),
-        )
+        username = dn.user_name.decode()
+
+        # update password if specified
+        if (pair := self.passwords.get(username)) and pair[0] == password:
+            password = pair[1]
+
+        cache_key = (username, password)
         now = monotonic()
         if username in self.usernames and cache_key in bearer_cache:
             expiration, bearer_promise = bearer_cache[cache_key]

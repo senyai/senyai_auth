@@ -75,10 +75,10 @@ class CompareTest(IsolatedAsyncioTestCase):
     maxDiff = 4000
 
     def _compare(self, exps: list[bytes], refs: list[LDAPMessage]) -> None:
-        for exp_ber, ref in zip(exps, refs, strict=True):
+        for idx, (exp_ber, ref) in enumerate(zip(exps, refs, strict=True)):
             ref_ber = cast(bytes, ber_encoder.encode(ref))
             if exp_ber != ref_ber:
-                print("EXP", exp_ber.hex())
+                print(f"EXP {idx}: {exp_ber.hex()}")
             self.assertEqual(exp_ber.hex(), ref_ber.hex())
 
 
@@ -101,6 +101,7 @@ class BindTest(CompareTest):
 
     async def test_invalid_auth(self) -> None:
         BindRequest.usernames = {"user3"}
+        BindRequest.passwords = {}
         msg = _create_bind_request(msgid=3, name="uid=error,dc=example,dc=com")
         transport = MockTransport(lambda _request: Response(401))
         answers = await _send(msg, transport=transport)
@@ -114,6 +115,7 @@ class BindTest(CompareTest):
 
     async def test_successful_bind(self) -> None:
         BindRequest.usernames = {"user3"}
+        BindRequest.passwords = {}
         msg = _create_bind_request(msgid=4, name="uid=user3,dc=example,dc=com")
 
         def on_request(request: Request) -> Response:
@@ -137,6 +139,36 @@ class BindTest(CompareTest):
             msgid=4,
             result=0,
             matchedDN=b"uid=user3,dc=example,dc=com",
+            diag="cache",
+        )
+        self._compare(answers, [ref_lm, ref_lm_2])
+
+    async def test_password_replacement(self) -> None:
+        BindRequest.usernames = {"user4"}
+        BindRequest.passwords = {"user4": ("pa$$word", "$ecret")}
+        msg = _create_bind_request(msgid=4, name="uid=user4,dc=example,dc=com")
+
+        def on_request(request: Request) -> Response:
+            self.assertEqual(
+                request.content, b"username=user4&password=%24ecret"
+            )
+            self.assertEqual(request.method, "POST")
+            return Response(
+                200, json={"token_type": "Bearer", "access_token": "my_token"}
+            )
+
+        transport = MockTransport(on_request)
+        answers = await _send(msg, msg, transport=transport)
+        ref_lm = _create_bind_response(
+            msgid=4,
+            result=0,
+            matchedDN=b"uid=user4,dc=example,dc=com",
+            diag="api",
+        )
+        ref_lm_2 = _create_bind_response(
+            msgid=4,
+            result=0,
+            matchedDN=b"uid=user4,dc=example,dc=com",
             diag="cache",
         )
         self._compare(answers, [ref_lm, ref_lm_2])
