@@ -40,7 +40,20 @@ def _check_valid_ssh_key(v: str) -> tuple[str, str, bytes]:
     key_type, key_b64, name = parts
 
     # Only allow common secure types
-    allowed_types = {"ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256"}
+    allowed_types = {
+        "ssh-ed25519",  # ssh-keygen -t ed25519
+        "ssh-rsa",  # ssh-keygen -t rsa -b 4096 (somewhat not recommended)
+        "ecdsa-sha2-nistp256",  # ssh-keygen -t ecdsa -b 256
+        "ecdsa-sha2-nistp384",  # ssh-keygen -t ecdsa -b 384 (the cool one)
+        "ecdsa-sha2-nistp521",  # ssh-keygen -t ecdsa -b 521
+        # FIDO2
+        "sk-ecdsa-sha2-nistp256@openssh.com",
+        "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com",
+        "sk-ecdsa-sha2-nistp384@openssh.com",
+        "sk-ecdsa-sha2-nistp384-cert-v01@openssh.com",
+        "sk-ssh-ed25519@openssh.com",
+        "sk-ssh-ed25519-cert-v01@openssh.com",
+    }
     if key_type not in allowed_types:
         raise ValueError(f"Unsupported key type: {key_type}")
 
