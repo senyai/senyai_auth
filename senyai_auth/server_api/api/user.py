@@ -18,6 +18,7 @@ from fastapi import APIRouter, status, Depends, Response, HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, insert, delete, update, literal
+from sqlalchemy.orm import joinedload
 from zxcvbn import zxcvbn
 
 from ..db import (
@@ -477,7 +478,9 @@ async def create_user_by_invitation(
     Using invitation key
     """
     invitation = await session.scalar(
-        select(Invitation).where(Invitation.url_key == key)
+        select(Invitation)
+        .where(Invitation.url_key == key)
+        .options(joinedload(Invitation.roles).load_only(Role.id))
     )
     if invitation is None:
         raise HTTPException(
@@ -504,25 +507,15 @@ async def create_user_by_invitation(
     else:
         assert isinstance(user, Empty)
         user_db = await get_current_user(token, session)
+
+    user_db.member_roles.add_all(invitation.roles)
+    session.add(user_db)
     invitation.who_accepted = user_db
-    # Update `invitation.who_accepted` field
     session.add(invitation)
-    # Add member
+    # Add member to the project
     session.add(Member(project_id=invitation.project_id, user=user_db))
+
     try:
-        # Assign roles
-        await session.execute(
-            insert(MemberRole).from_select(
-                ("user_id", "role_id"),
-                select(
-                    literal(user_db.id).label("user_id"),
-                    Role.id.label("role_id"),
-                ).where(
-                    Role.project_id == invitation.project_id,
-                    Role.name.in_(invitation.roles),
-                ),
-            )
-        )
         await session.commit()
     except IntegrityError:
         raise conflict_exception(
