@@ -497,7 +497,7 @@ async def create_user_by_invitation(
         user_db = user.make_user()
         session.add(user_db)
         try:
-            await session.flush((user_db,))
+            await session.flush()
         except IntegrityError as e:
             field = "email" if "email" in str(e.orig) else "username"
             raise conflict_exception(
