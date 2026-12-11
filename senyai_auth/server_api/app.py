@@ -6,8 +6,11 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import event
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import (
+    async_sessionmaker,
+    AsyncSession,
+    create_async_engine,
+)
 from starlette.requests import Request
 from starlette.responses import HTMLResponse
 from senyai_auth import __version__
@@ -42,9 +45,9 @@ class AppSettings(BaseModel, strict=True, frozen=True):
         async_engine = create_async_engine(self.db_url, **engine_kwargs)
         if log is not None:
             log(f"Created engine {async_engine.url} with args {engine_kwargs}")
-        async_session = sessionmaker[AsyncSession](
+        async_session = async_sessionmaker(
             bind=async_engine,
-            class_=AsyncSession,
+            autoflush=False,
             expire_on_commit=False,
             autocommit=False,
         )

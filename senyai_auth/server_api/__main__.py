@@ -6,8 +6,11 @@ import os
 import base64
 import asyncio
 from getpass import getpass
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.asyncio import (
+    async_sessionmaker,
+    AsyncEngine,
+    AsyncSession,
+)
 
 
 def _default_input(
@@ -21,7 +24,7 @@ def _default_input(
 
 
 async def _init(
-    async_engine: AsyncEngine, async_session: sessionmaker[AsyncSession]
+    async_engine: AsyncEngine, async_session: async_sessionmaker[AsyncSession]
 ):
     from .db import User, Project, Role, PermissionsAPI, Base
     from .api.user import check_password
@@ -81,7 +84,7 @@ async def _init(
 
 
 async def _password(
-    _async_engine: AsyncEngine, async_session: sessionmaker[AsyncSession]
+    _async_engine: AsyncEngine, async_session: async_sessionmaker[AsyncSession]
 ):
     from .db import User
     from sqlalchemy import select
@@ -104,7 +107,8 @@ async def _password(
 
 async def _async_main(
     command: Callable[
-        [AsyncEngine, sessionmaker[AsyncSession]], CoroutineType[Any, Any, Any]
+        [AsyncEngine, async_sessionmaker[AsyncSession]],
+        CoroutineType[Any, Any, Any],
     ],
 ):
     from .app import get_settings

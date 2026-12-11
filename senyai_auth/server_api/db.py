@@ -102,8 +102,7 @@ class User(Base):
     # projects = relationship("Project", secondary="member", viewonly=True)
 
     member_roles: WriteOnlyMapped[Role] = relationship(
-        "Role",
-        secondary="member_role",
+        "Role", secondary="member_role"
     )
     CheckConstraint(
         ~username.contains("@") & email.contains("@"),
