@@ -73,7 +73,7 @@ class IntegrityTest(IsolatedAsyncioTestCase):
             self.assertEqual(role_members, ((1, 2), (2, 1), (3, 2), (4, 2)))
             await session.delete(self.p1_r1)
             await session.delete(self.p2_r2)
-            await session.flush((self.p1_r1, self.p2_r2))
+            await session.flush()
             role_members = tuple(await session.execute(MEMBERS_PER_ROLE_STMT))
             self.assertEqual(role_members, ((2, 1), (3, 2)))
             await session.rollback()
