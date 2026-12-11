@@ -1,28 +1,33 @@
 from __future__ import annotations
 
-from sqlalchemy import func, ForeignKey, UniqueConstraint
-from sqlalchemy.orm import (
-    DeclarativeBase,
-    mapped_column,
-    Mapped,
-    relationship,
-)
-from datetime import datetime
-from argon2 import PasswordHasher
 from sqlalchemy import (
     bindparam,
     CheckConstraint,
+    Column,
     Dialect,
     exists,
+    ForeignKey,
+    func,
     Integer,
     JSON,
     select,
     String,
+    Table,
     TypeDecorator,
+    UniqueConstraint,
     update,
 )
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    load_only,
+    mapped_column,
+    Mapped,
+    relationship,
+    WriteOnlyMapped,
+)
 from sqlalchemy.orm.attributes import InstrumentedAttribute
-from sqlalchemy.orm import load_only
+from datetime import datetime
+from argon2 import PasswordHasher
 from .permissions import PermissionsAPI
 
 
@@ -58,9 +63,9 @@ class MemberRole(Base):
     )
 
     role: Mapped[Role] = relationship(foreign_keys=[role_id])
-    user: Mapped[User] = relationship(
-        foreign_keys=[user_id], back_populates="member_roles"
-    )
+    # user: Mapped[User] = relationship(
+    #     foreign_keys=[user_id], back_populates="member_roles"
+    # )
     # member: Mapped[Member] = relationship()
 
 
@@ -96,8 +101,9 @@ class User(Base):
     # optional convenience:
     # projects = relationship("Project", secondary="member", viewonly=True)
 
-    member_roles: Mapped[list[MemberRole]] = relationship(
-        back_populates="user", passive_deletes=True
+    member_roles: WriteOnlyMapped[Role] = relationship(
+        "Role",
+        secondary="member_role",
     )
     CheckConstraint(
         ~username.contains("@") & email.contains("@"),
@@ -266,6 +272,20 @@ class Role(Base):
         )
 
 
+invitation_roles = Table(
+    "invitation_roles",
+    Base.metadata,
+    Column[int](
+        "invitation_id",
+        ForeignKey("invitation.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column[int](
+        "role_id", ForeignKey("role.id", ondelete="CASCADE"), primary_key=True
+    ),
+)
+
+
 class Invitation(Base):
     __tablename__ = "invitation"
 
@@ -274,9 +294,10 @@ class Invitation(Base):
     project_id: Mapped[int] = mapped_column(
         ForeignKey(Project.id), nullable=False
     )
-    roles: Mapped[list[str]] = mapped_column(
-        JSON, nullable=False
-    )  # json serialized list
+    # roles: Mapped[list[str]] = mapped_column(
+    #     JSON, nullable=False
+    # )  # json serialized list
+    roles: Mapped[list[Role]] = relationship(secondary="invitation_roles")
     inviter_id: Mapped[User] = mapped_column(
         ForeignKey(User.id, ondelete="CASCADE"), nullable=False
     )

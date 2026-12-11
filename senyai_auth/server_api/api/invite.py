@@ -88,13 +88,13 @@ class InviteUserModel(BaseModel, strict=True, frozen=True, extra="forbid"):
     ]
 
     def make_invitation_by(
-        self, inviter: User, allowed_roles: set[str]
+        self, inviter: User, roles: list[Role]
     ) -> Invitation:
         url_key = _get_key_32()
         return Invitation(
             url_key=url_key,
             project_id=self.project_id,
-            roles=sorted(set(self.roles) & allowed_roles),
+            roles=roles,
             inviter=inviter,
             prompt=self.prompt,
             default_username=self.default_username,
@@ -132,15 +132,19 @@ async def invite_user(
         raise not_authorized_exception
 
     # because managers must not be allowed to assign admin roles
-    allowed_roles = set(
+    roles = list(
         await session.scalars(
-            select(Role.name).where(
+            select(Role)
+            .where(
                 Role.project_id == user.project_id,
                 Role.permissions_api <= permission,
+                Role.name.in_(user.roles),
             )
+            .distinct()
+            .options(load_only(Role.id))
         )
     )
-    invitation_db = user.make_invitation_by(auth_user, allowed_roles)
+    invitation_db = user.make_invitation_by(auth_user, roles)
     session.add(invitation_db)
     await session.commit()
     return InviteResult(url_key=invitation_db.url_key)
