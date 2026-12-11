@@ -31,14 +31,25 @@ class AppSettings(BaseModel, strict=True, frozen=True):
         """
         Notice: dispose async_engine after usage
         """
-        engine_kwargs = self.engine
+        engine_kwargs: dict[str, str | int | Callable[[Any], str]] = (
+            self.engine
+        )
         if self.db_url.startswith("postgresql+asyncpg://"):
-            engine_kwargs: dict[str, str | int] = {
+            engine_kwargs = {
                 "pool_size": 10,  # max DB connections in pool
                 "max_overflow": 5,  # extra connections beyond pool_size
                 "pool_timeout": 30,  # seconds to wait for connection from pool
                 "pool_recycle": 1800,  # recycle after 30m to avoid stale conns
                 "pool_pre_ping": True,  # test connections before use
+                **engine_kwargs,
+            }
+        elif self.db_url.startswith("sqlite"):
+            from json import dumps as json_dumps
+
+            engine_kwargs = {
+                "json_serializer": (
+                    lambda obj: json_dumps(obj, ensure_ascii=False)
+                ),
                 **engine_kwargs,
             }
 
